@@ -28,7 +28,7 @@ class DataType(Enum):
         """Infer DataType from numpy/pandas dtype."""
         dtype_str = str(dtype)
         
-        if dtype_str == "object":
+        if dtype_str in ("object", "str", "string"):
             return cls.STRING
         elif "int" in dtype_str:
             return cls.INTEGER
@@ -114,7 +114,7 @@ class ColumnSpec:
                 )
         
         # Check string length
-        if series.dtype == object:
+        if series.dtype == object or pd.api.types.is_string_dtype(series):
             lengths = series.dropna().str.len()
             
             if self.min_length is not None:

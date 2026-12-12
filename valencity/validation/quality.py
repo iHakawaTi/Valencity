@@ -346,7 +346,7 @@ class DataQualityChecker:
                 message = f"Constant column - only {unique_count} unique value(s)"
             
             # Check for potential ID columns in object dtype
-            elif series.dtype == object and unique_ratio > self.high_cardinality_ratio:
+            elif (series.dtype == object or pd.api.types.is_string_dtype(series)) and unique_ratio > self.high_cardinality_ratio:
                 status = QualityStatus.WARN
                 message = f"High cardinality ({unique_ratio:.1%}) - might be ID column"
             

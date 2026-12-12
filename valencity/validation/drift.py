@@ -167,7 +167,7 @@ class DriftDetector:
             
             stats_dict: Dict = {"dtype": str(series.dtype)}
             
-            if np.issubdtype(series.dtype, np.number):
+            if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
                 stats_dict["type"] = "numeric"
                 stats_dict["values"] = series.values
                 
@@ -402,16 +402,19 @@ class DriftDetector:
             ref_freq = ref_counts.reindex(all_cats, fill_value=0)
             cur_freq = cur_counts.reindex(all_cats, fill_value=0)
             
-            # Scale to counts for chi-squared
-            cur_scaled = cur_freq * len(current)
-            ref_scaled = ref_freq * len(current)  # Expected based on reference proportions
+            # Categories unseen in the reference get a tiny expected share,
+            # so new categories count as drift instead of being dropped.
+            ref_freq = ref_freq.where(ref_freq > 0, 1e-4)
+            ref_freq = ref_freq / ref_freq.sum()
             
-            # Filter out zero expected values
-            mask = ref_scaled > 0
-            if mask.sum() > 1:
+            # Scale to counts for chi-squared; observed and expected sums match
+            cur_scaled = cur_freq * len(current)
+            ref_scaled = ref_freq * cur_scaled.sum()
+            
+            if len(all_cats) > 1:
                 chi2, p_value = stats.chisquare(
-                    cur_scaled[mask].values,
-                    ref_scaled[mask].values
+                    cur_scaled.values,
+                    ref_scaled.values
                 )
                 statistic = chi2
                 message = f"Chi-squared: {chi2:.4f}, p-value: {p_value:.4f}"

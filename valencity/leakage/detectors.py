@@ -184,7 +184,7 @@ class LeakageDetector:
             if len(train_col) == 0 or len(test_col) == 0:
                 continue
             
-            if not np.issubdtype(train_col.dtype, np.number):
+            if not pd.api.types.is_numeric_dtype(train_col):
                 continue
             
             # Check if min/max are suspiciously identical
@@ -316,7 +316,7 @@ class LeakageDetector:
             
             feature = df_sorted[col]
             
-            if not np.issubdtype(feature.dtype, np.number):
+            if not pd.api.types.is_numeric_dtype(feature):
                 continue
             
             try:
