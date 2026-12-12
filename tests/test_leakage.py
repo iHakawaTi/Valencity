@@ -46,3 +46,11 @@ def test_safe_split_sizes(xy):
     parts = safe_train_test_split(X, y)
     assert len(parts) == 4
     assert len(parts[0]) + len(parts[1]) == len(X)
+
+
+def test_leakage_checks_skip_text_columns(xy):
+    X, y = xy
+    X = X.copy()
+    X["label"] = ["a", "b"] * (len(X) // 2)
+    LeakageDetector().check_target_leakage(X, y)
+    LeakageDetector().check_feature_leakage(X.iloc[:150], X.iloc[150:])

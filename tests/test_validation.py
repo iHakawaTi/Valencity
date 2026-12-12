@@ -52,3 +52,24 @@ def test_drift_rejects_unknown_method_names(numeric_df, bad):
 def test_expect_pass_and_fail(numeric_df):
     assert expect(numeric_df).column("a").to_not_be_null().run().passed
     assert not expect(numeric_df).column("a").to_be_between(0, 1).run().passed
+
+
+def test_drift_handles_text_columns():
+    import numpy as np
+    import pandas as pd
+
+    rng = np.random.default_rng(0)
+    ref = pd.DataFrame({"x": rng.normal(0, 1, 300), "city": rng.choice(["A", "B"], 300)})
+    cur = pd.DataFrame({"x": rng.normal(0, 1, 300), "city": rng.choice(["A", "B", "C"], 300, p=[0.1, 0.1, 0.8])})
+    detector = DriftDetector(method="ks_test")
+    detector.fit(reference_df=ref)
+    report = detector.detect(current_df=cur)
+    assert "city" in report.drifted_columns
+    assert "x" not in report.drifted_columns
+
+
+def test_schema_treats_text_as_string():
+    import pandas as pd
+
+    df = pd.DataFrame({"name": ["a", "bb"]})
+    assert DataSchema.from_dataframe(df).validate(df).is_valid
