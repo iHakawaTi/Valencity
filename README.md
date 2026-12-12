@@ -9,6 +9,7 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/valencity.svg?style=for-the-badge)](https://pypi.org/project/valencity)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 [![PyPI Downloads](https://img.shields.io/pypi/dm/valencity.svg?style=for-the-badge&label=Downloads)](https://pypi.org/project/valencity)
+[![Tests](https://github.com/iHakawaTi/valencity/actions/workflows/tests.yml/badge.svg)](https://github.com/iHakawaTi/valencity/actions/workflows/tests.yml)
 
 **[Try the live demo](https://ihakawati.github.io/Valencity/)**: PII, quality and drift checks running in your browser. Nothing is uploaded.
 

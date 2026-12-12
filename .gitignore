@@ -84,9 +84,9 @@ quality_report.html
 
 # Internal / dev-only files — kept local, not on GitHub
 docs/
-tests/
+# tests/ (now published)
 mkdocs.yml
 codecov.yml
-.github/
+# .github/ (now published)
 rename_package.py
 sample.csv
