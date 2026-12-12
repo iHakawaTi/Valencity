@@ -299,8 +299,9 @@ print(drift.detect(current_df=live_df).drifted_columns)</pre>
     try {
       const pyodide = await loadPyodide();
       setStatus("Loading pandas, NumPy, SciPy and scikit-learn.");
-      await pyodide.loadPackage(["numpy", "pandas", "scipy", "scikit-learn", "jinja2"]);
+      await pyodide.loadPackage(["numpy", "pandas", "scipy", "scikit-learn", "jinja2", "micropip"]);
       setStatus("Loading Valencity.");
+      await pyodide.runPythonAsync("import micropip\nawait micropip.install('faker')");
       const [zip, src] = await Promise.all([
         fetch("valencity.zip", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("valencity.zip " + r.status); return r.arrayBuffer(); }),
         fetch("app.py", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("app.py " + r.status); return r.text(); }),
