@@ -302,8 +302,8 @@ print(drift.detect(current_df=live_df).drifted_columns)</pre>
       await pyodide.loadPackage(["numpy", "pandas", "scipy", "scikit-learn", "jinja2"]);
       setStatus("Loading Valencity.");
       const [zip, src] = await Promise.all([
-        fetch("valencity.zip").then((r) => { if (!r.ok) throw new Error("valencity.zip " + r.status); return r.arrayBuffer(); }),
-        fetch("app.py").then((r) => { if (!r.ok) throw new Error("app.py " + r.status); return r.text(); }),
+        fetch("valencity.zip", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("valencity.zip " + r.status); return r.arrayBuffer(); }),
+        fetch("app.py", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("app.py " + r.status); return r.text(); }),
       ]);
       pyodide.unpackArchive(zip, "zip", { extractDir: "/home/pyodide" });
       pyodide.FS.writeFile("/home/pyodide/app.py", src);
