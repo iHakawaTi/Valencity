@@ -180,6 +180,7 @@ class DriftDetector:
             else:
                 stats_dict["type"] = "categorical"
                 stats_dict["value_counts"] = series.value_counts(normalize=True)
+                stats_dict["n"] = int(series.notna().sum())
             
             self._reference_stats[col] = stats_dict
         
@@ -402,19 +403,15 @@ class DriftDetector:
             ref_freq = ref_counts.reindex(all_cats, fill_value=0)
             cur_freq = cur_counts.reindex(all_cats, fill_value=0)
             
-            # Categories unseen in the reference get a tiny expected share,
-            # so new categories count as drift instead of being dropped.
-            ref_freq = ref_freq.where(ref_freq > 0, 1e-4)
-            ref_freq = ref_freq / ref_freq.sum()
-            
-            # Scale to counts for chi-squared; observed and expected sums match
-            cur_scaled = cur_freq * len(current)
-            ref_scaled = ref_freq * cur_scaled.sum()
+            # Compare raw counts in a 2 x k table, so a category that is new
+            # in the current data counts as drift without blowing up the score.
+            ref_n = ref_stats.get("n") or len(current)
+            ref_raw = ref_freq.values * ref_n
+            cur_raw = cur_freq.values * current.notna().sum()
             
             if len(all_cats) > 1:
-                chi2, p_value = stats.chisquare(
-                    cur_scaled.values,
-                    ref_scaled.values
+                chi2, p_value, _, _ = stats.chi2_contingency(
+                    np.vstack([ref_raw, cur_raw])
                 )
                 statistic = chi2
                 message = f"Chi-squared: {chi2:.4f}, p-value: {p_value:.4f}"
