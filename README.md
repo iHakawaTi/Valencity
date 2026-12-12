@@ -10,6 +10,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 [![PyPI Downloads](https://img.shields.io/pypi/dm/valencity.svg?style=for-the-badge&label=Downloads)](https://pypi.org/project/valencity)
 
+**[Try the live demo](https://ihakawati.github.io/valencity/)**: PII, quality and drift checks running in your browser. Nothing is uploaded.
+
 <p align="center">
   <a href="#-why-valencity">Why Valencity</a> •
   <a href="#-features">Features</a> •

@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valencity: privacy and data checks for ML, live in your browser</title>
+<meta name="description" content="Try Valencity, an open-source Python toolkit that finds PII, checks data quality and detects drift. Runs in your browser; your data never leaves your computer.">
+<style>
+  :root {
+    --bg: #fafaf9; --surface: #ffffff; --surface-2: #f4f4f2; --border: #e7e5e1;
+    --text: #1c1b19; --muted: #6b6862; --accent: #5b4ce0; --accent-soft: #eeebff;
+    --ok: #1f8a4c; --ok-soft: #e5f4ea; --warn: #a8620a; --warn-soft: #fbf0de;
+    --bad: #c4332b; --bad-soft: #fbe7e5; --radius: 12px;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121211; --surface: #1b1b19; --surface-2: #242421; --border: #302f2c;
+      --text: #f1efea; --muted: #a29f97; --accent: #9b8fff; --accent-soft: #26224a;
+      --ok: #5ccf8b; --ok-soft: #173225; --warn: #e9a94b; --warn-soft: #382a14;
+      --bad: #ff7a70; --bad-soft: #3b1c1a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.55 ui-sans-serif, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  header { border-bottom: 1px solid var(--border); }
+  header .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  .brand { font-weight: 650; letter-spacing: -0.01em; font-size: 17px; text-decoration: none; display: flex; gap: 8px; align-items: center; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
+  nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 14px; }
+  nav a:hover { color: var(--text); }
+
+  .hero { padding: 64px 0 36px; }
+  .eyebrow { color: var(--accent); font-weight: 600; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; }
+  h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.1; letter-spacing: -0.025em; margin: 10px 0 14px; max-width: 760px; }
+  .lede { color: var(--muted); font-size: 17px; max-width: 640px; margin: 0 0 24px; }
+  .install {
+    display: inline-flex; align-items: center; gap: 12px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 10px; padding: 8px 8px 8px 14px; font-family: var(--mono); font-size: 14px;
+  }
+  .install span::before { content: "$ "; color: var(--muted); }
+
+  button, select {
+    font: inherit; font-size: 14px; color: var(--text); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 550; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  .small { padding: 4px 10px; font-size: 13px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .demo { margin: 8px 0 48px; overflow: hidden; }
+  .demo-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid var(--border); }
+  .demo-head h2 { font-size: 16px; margin: 0; }
+  .demo-head p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .status { display: flex; align-items: center; gap: 10px; padding: 14px 20px; color: var(--muted); font-size: 14px; border-bottom: 1px solid var(--border); }
+  .status.hidden { display: none; }
+  .status.error { color: var(--bad); background: var(--bad-soft); }
+  .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin 0.8s linear infinite; flex: none; }
+  .status.error .spinner { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .empty { padding: 56px 20px; text-align: center; color: var(--muted); }
+  .empty strong { display: block; color: var(--text); font-size: 16px; margin-bottom: 4px; }
+
+  .tabs { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+  .tab {
+    border: 0; border-radius: 0; background: none; padding: 14px 10px 12px; margin-bottom: -1px; color: var(--muted);
+    border-bottom: 2px solid transparent; white-space: nowrap; font-weight: 500;
+  }
+  .tab:hover:not(:disabled) { color: var(--text); }
+  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .tab .count { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 6px; border-radius: 99px; font-size: 12px; background: var(--surface-2); color: var(--muted); }
+  .tab .count.bad { background: var(--bad-soft); color: var(--bad); }
+  .tab .count.warn { background: var(--warn-soft); color: var(--warn); }
+  .tab .count.ok { background: var(--ok-soft); color: var(--ok); }
+  .panel { padding: 20px; }
+  .panel[hidden] { display: none; }
+  .panel h3 { font-size: 14px; margin: 22px 0 10px; }
+  .panel h3:first-child { margin-top: 0; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 4px; }
+  .stat { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .stat .v { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+  th { background: var(--surface-2); font-weight: 600; color: var(--muted); font-size: 12px; }
+  tr:last-child td { border-bottom: 0; }
+  td.mono { font-family: var(--mono); font-size: 12.5px; }
+  td.null { color: var(--muted); font-style: italic; }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 550; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 12px; margin-right: 4px; }
+
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 9px; padding: 3px; gap: 2px; }
+  .seg button { border: 0; background: none; padding: 5px 11px; border-radius: 7px; color: var(--muted); }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 48px; }
+  .feature { padding: 18px; }
+  .feature h3 { margin: 0 0 6px; font-size: 15px; }
+  .feature p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  pre {
+    margin: 0 0 56px; padding: 18px 20px; overflow-x: auto; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); font: 13.5px/1.6 var(--mono);
+  }
+  .c { color: var(--muted); }
+  .s { color: var(--ok); }
+  h2.section { font-size: 20px; letter-spacing: -0.01em; margin: 0 0 14px; }
+
+  footer { border-top: 1px solid var(--border); padding: 24px 0 40px; color: var(--muted); font-size: 13px; }
+  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="./"><span class="dot"></span>Valencity</a>
+    <nav>
+      <a href="https://github.com/iHakawaTi/valencity">GitHub</a>
+      <a href="https://pypi.org/project/valencity/">PyPI</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="eyebrow">Open-source Python toolkit</div>
+    <h1>Catch personal data, bad rows and drift before they reach your model.</h1>
+    <p class="lede">Valencity scans datasets for PII, checks data quality and spots distribution drift. The demo below runs the real library in your browser, so your file never leaves your computer.</p>
+    <div class="install"><span>pip install valencity</span><button class="small" id="copy">Copy</button></div>
+  </section>
+
+  <section class="card demo" aria-labelledby="demo-title">
+    <div class="demo-head">
+      <div>
+        <h2 id="demo-title">Try it on a dataset</h2>
+        <p id="data-label">Use the sample customer data or upload a CSV (up to 5 MB).</p>
+      </div>
+      <div class="actions">
+        <button class="primary" id="btn-sample" disabled>Use sample data</button>
+        <button id="btn-upload" disabled>Upload CSV</button>
+        <input type="file" id="file" accept=".csv,text/csv" class="sr" tabindex="-1">
+      </div>
+    </div>
+    <div class="status" id="status" role="status"><div class="spinner"></div><span id="status-text">Starting Python in your browser. The first load can take a little while.</span></div>
+
+    <div class="empty" id="empty"><strong>No data loaded yet</strong>Pick the sample data or upload a CSV to run the checks.</div>
+
+    <div id="results" hidden>
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-tab="data" aria-selected="true">Data</button>
+        <button class="tab" role="tab" data-tab="pii" aria-selected="false">Personal data<span class="count" id="count-pii"></span></button>
+        <button class="tab" role="tab" data-tab="quality" aria-selected="false">Quality<span class="count" id="count-quality"></span></button>
+        <button class="tab" role="tab" data-tab="drift" aria-selected="false">Drift<span class="count" id="count-drift"></span></button>
+      </div>
+
+      <div class="panel" data-panel="data">
+        <div class="stats" id="data-stats"></div>
+        <h3>First rows</h3>
+        <div class="table-wrap" id="data-table"></div>
+      </div>
+
+      <div class="panel" data-panel="pii" hidden>
+        <div class="stats" id="pii-stats"></div>
+        <h3>Columns with personal data</h3>
+        <div id="pii-table"></div>
+        <h3>Masked preview</h3>
+        <div class="row" style="margin-bottom:10px">
+          <p class="hint">How Valencity hides what it found.</p>
+          <div class="seg" id="mask-strategy">
+            <button data-v="partial" aria-pressed="true">Partial</button>
+            <button data-v="redact" aria-pressed="false">Redact</button>
+            <button data-v="hash" aria-pressed="false">Hash</button>
+            <button data-v="fake" aria-pressed="false">Fake</button>
+          </div>
+        </div>
+        <div class="table-wrap" id="mask-table"></div>
+      </div>
+
+      <div class="panel" data-panel="quality" hidden>
+        <div class="stats" id="quality-stats"></div>
+        <h3>Checks</h3>
+        <div class="table-wrap" id="quality-table"></div>
+      </div>
+
+      <div class="panel" data-panel="drift" hidden>
+        <div class="row" style="margin-bottom:14px">
+          <p class="hint" id="drift-hint">Compares the first half of the rows with the second half, as you would compare training data with new data.</p>
+          <select id="drift-method" aria-label="Drift test">
+            <option value="ks_test">Kolmogorov-Smirnov</option>
+            <option value="psi">Population Stability Index</option>
+            <option value="jensen_shannon">Jensen-Shannon</option>
+          </select>
+        </div>
+        <div class="stats" id="drift-stats"></div>
+        <h3>Columns</h3>
+        <div class="table-wrap" id="drift-table"></div>
+        <p class="hint" id="drift-skipped" style="margin-top:10px"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="features">
+    <div class="card feature"><h3>Find and mask PII</h3><p>Emails, phone numbers, cards and IDs, masked by redaction, hashing, partial hiding or realistic fake values.</p></div>
+    <div class="card feature"><h3>Validate data</h3><p>Schemas, null and duplicate checks, outliers, profiling and readable expectations.</p></div>
+    <div class="card feature"><h3>Detect drift</h3><p>KS, chi-squared, PSI and Jensen-Shannon tests between training data and live data.</p></div>
+    <div class="card feature"><h3>Prevent leakage</h3><p>Leak-safe splits and cross-validation, plus checks for features that copy the target.</p></div>
+  </section>
+
+  <h2 class="section">Use it in Python</h2>
+<pre><span class="c"># pip install valencity</span>
+import pandas as pd
+from valencity.pii import PIIDetector, PIIMasker
+from valencity.validation import DriftDetector
+
+df = pd.read_csv(<span class="s">"customers.csv"</span>)
+
+report = PIIDetector().scan_dataframe(df)        <span class="c"># which columns hold personal data</span>
+safe = PIIMasker(strategy=<span class="s">"redact"</span>).mask_dataframe(df)
+
+drift = DriftDetector(method=<span class="s">"ks_test"</span>)
+drift.fit(reference_df=train_df)
+print(drift.detect(current_df=live_df).drifted_columns)</pre>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Built by Abdallah El-Hakawati. MIT licence.</span>
+    <span>Runs on <a href="https://pyodide.org">Pyodide</a>; nothing is uploaded.</span>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const MAX_BYTES = 5 * 1024 * 1024;
+  let app = null;
+  let busy = false;
+
+  function setStatus(text, kind) {
+    const el = $("status");
+    if (!text) { el.classList.add("hidden"); return; }
+    el.classList.remove("hidden");
+    el.classList.toggle("error", kind === "error");
+    $("status-text").textContent = text;
+  }
+
+  function setBusy(b) {
+    busy = b;
+    $("btn-sample").disabled = b || !app;
+    $("btn-upload").disabled = b || !app;
+    $("drift-method").disabled = b;
+    document.querySelectorAll("#mask-strategy button").forEach((x) => (x.disabled = b));
+  }
+
+  function table(columns, rows, opts = {}) {
+    const head = columns.map((c) => `<th>${esc(c)}</th>`).join("");
+    const body = rows.map((r) => "<tr>" + r.map((v, i) => {
+      if (v === null || v === undefined) return '<td class="null">empty</td>';
+      if (opts.html && opts.html[i]) return `<td>${v}</td>`;
+      return `<td${opts.mono && opts.mono[i] ? ' class="mono"' : ""} title="${esc(v)}">${esc(v)}</td>`;
+    }).join("") + "</tr>").join("");
+    return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  }
+
+  const stat = (k, v) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`;
+  const pill = (kind, text) => `<span class="pill ${kind}">${esc(text)}</span>`;
+  function count(id, n, kind) {
+    const el = $(id);
+    el.textContent = n;
+    el.className = "count " + kind;
+  }
+
+  async function boot() {
+    try {
+      const pyodide = await loadPyodide();
+      setStatus("Loading pandas, NumPy, SciPy and scikit-learn.");
+      await pyodide.loadPackage(["numpy", "pandas", "scipy", "scikit-learn", "jinja2", "micropip"]);
+      setStatus("Loading Valencity.");
+      await pyodide.runPythonAsync("import micropip\nawait micropip.install('faker')");
+      const [zip, src] = await Promise.all([
+        fetch("valencity.zip").then((r) => { if (!r.ok) throw new Error("valencity.zip " + r.status); return r.arrayBuffer(); }),
+        fetch("app.py").then((r) => { if (!r.ok) throw new Error("app.py " + r.status); return r.text(); }),
+      ]);
+      pyodide.unpackArchive(zip, "zip", { extractDir: "/home/pyodide" });
+      pyodide.FS.writeFile("/home/pyodide/app.py", src);
+      app = pyodide.pyimport("app");
+      setStatus("");
+      setBusy(false);
+    } catch (err) {
+      console.error(err);
+      setStatus("Python could not start in this browser. Try a recent Chrome, Edge, Firefox or Safari.", "error");
+    }
+  }
+
+  function call(fn, ...args) {
+    return JSON.parse(app[fn](...args));
+  }
+
+  function showData(d) {
+    $("empty").hidden = true;
+    $("results").hidden = false;
+    $("data-label").textContent = `${d.name}: ${d.shape[0].toLocaleString()} rows, ${d.shape[1]} columns`;
+    $("data-stats").innerHTML = stat("Rows", d.shape[0].toLocaleString()) + stat("Columns", d.shape[1]);
+    $("data-table").innerHTML = table(d.preview.columns, d.preview.rows);
+  }
+
+  function showPII(strategy) {
+    const p = call("run_pii", strategy);
+    $("pii-stats").innerHTML =
+      stat("Columns scanned", p.scanned) + stat("Columns with PII", p.columns.length);
+    $("pii-table").innerHTML = p.columns.length
+      ? '<div class="table-wrap">' + table(
+          ["Column", "Found", "Rows", "Share of rows"],
+          p.columns.map((c) => [c.column, c.types.map((t) => `<span class="tag">${esc(t)}</span>`).join(""), c.rows.toLocaleString(), c.percent + "%"]),
+          { html: { 1: true }, mono: { 0: true } }) + "</div>"
+      : '<p class="hint">No personal data found in this file.</p>';
+    $("mask-table").innerHTML = table(p.masked.columns, p.masked.rows);
+    count("count-pii", p.columns.length, p.columns.length ? "bad" : "ok");
+  }
+
+  function showQuality() {
+    const q = call("run_quality");
+    const kinds = { pass: "ok", warn: "warn", warning: "warn", fail: "bad" };
+    const words = { pass: "Pass", warn: "Warning", warning: "Warning", fail: "Fail" };
+    const order = { fail: 0, warn: 1, warning: 1, pass: 2 };
+    const checks = q.checks.slice().sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3));
+    const fails = checks.filter((c) => c.status === "fail").length;
+    const warns = checks.filter((c) => c.status === "warn" || c.status === "warning").length;
+    $("quality-stats").innerHTML = stat("Checks run", checks.length) + stat("Failed", fails) + stat("Warnings", warns);
+    $("quality-table").innerHTML = table(
+      ["Result", "Check", "Column", "Detail"],
+      checks.map((c) => [pill(kinds[c.status] || "warn", words[c.status] || c.status), c.check, c.column ?? "whole table", c.message]),
+      { html: { 0: true }, mono: { 2: true } });
+    count("count-quality", fails || warns || "✓", fails ? "bad" : warns ? "warn" : "ok");
+  }
+
+  function showDrift(method) {
+    const d = call("run_drift", method);
+    const words = { no_drift: "No drift", low_drift: "Low", medium_drift: "Medium", high_drift: "High" };
+    const kinds = { no_drift: "ok", low_drift: "warn", medium_drift: "warn", high_drift: "bad" };
+    $("drift-stats").innerHTML =
+      stat("Reference rows", d.reference_rows.toLocaleString()) +
+      stat("New rows", d.current_rows.toLocaleString()) +
+      stat("Columns drifted", `${d.drifted.length} of ${d.columns.length}`);
+    $("drift-table").innerHTML = table(
+      ["Column", "Drift", "Test", "Detail"],
+      d.columns.map((c) => [c.column, pill(kinds[c.status] || "warn", words[c.status] || c.status), c.method.replace("_", " "), c.message]),
+      { html: { 1: true }, mono: { 0: true } });
+    $("drift-skipped").textContent = d.skipped.length
+      ? `Skipped ${d.skipped.join(", ")}: these look like identifiers, which are unique per row and can't drift in a useful way.`
+      : "";
+    count("count-drift", d.drifted.length, d.drifted.length ? "bad" : "ok");
+  }
+
+  function runAll() {
+    const strategy = document.querySelector('#mask-strategy [aria-pressed="true"]').dataset.v;
+    const failures = [];
+    for (const [name, fn] of [["personal data", () => showPII(strategy)], ["quality", showQuality], ["drift", () => showDrift($("drift-method").value)]]) {
+      try { fn(); } catch (err) { console.error(err); failures.push(name); }
+    }
+    if (failures.length) setStatus(`Some checks could not run on this file: ${failures.join(", ")}.`, "error");
+  }
+
+  async function load(loader) {
+    if (busy || !app) return;
+    setBusy(true);
+    setStatus("Running checks.");
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+      showData(loader());
+      setStatus("");
+      runAll();
+    } catch (err) {
+      console.error(err);
+      const msg = String(err.message || err).split("\n").filter(Boolean).pop();
+      setStatus("That file could not be read as a CSV. " + msg, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  $("btn-sample").addEventListener("click", () => load(() => call("load_sample")));
+  $("btn-upload").addEventListener("click", () => $("file").click());
+  $("file").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (f.size > MAX_BYTES) { setStatus("That file is over 5 MB. Try a smaller sample of it.", "error"); return; }
+    const text = await f.text();
+    load(() => call("load_csv", text, f.name));
+  });
+
+  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", x === t));
+    document.querySelectorAll(".panel").forEach((p) => (p.hidden = p.dataset.panel !== t.dataset.tab));
+  }));
+
+  document.querySelectorAll("#mask-strategy button").forEach((b) => b.addEventListener("click", () => {
+    if (busy) return;
+    document.querySelectorAll("#mask-strategy button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    try { showPII(b.dataset.v); } catch (err) { console.error(err); }
+  }));
+
+  $("drift-method").addEventListener("change", (e) => {
+    try { showDrift(e.target.value); } catch (err) { console.error(err); setStatus("The drift check could not run with that test.", "error"); }
+  });
+
+  $("copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText("pip install valencity"); $("copy").textContent = "Copied"; }
+    catch { $("copy").textContent = "Copy failed"; }
+    setTimeout(() => ($("copy").textContent = "Copy"), 1500);
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>
