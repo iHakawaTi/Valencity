@@ -153,7 +153,7 @@ print(profile.summary())
 ```python
 from valencity.validation import DriftDetector
 
-detector = DriftDetector(method="ks_test")   # ks_test | chi2 | js | psi
+detector = DriftDetector(method="ks_test")   # ks_test | psi | jensen_shannon | chi_squared (categorical)
 detector.fit(reference_df=train_df)
 
 drift = detector.detect(current_df=production_df)
@@ -243,7 +243,7 @@ valencity.show_api()
 | `valencity.validation` | `DataSchema` | Schema validation & contracts |
 | `valencity.validation` | `DataQualityChecker` | Null / duplicate / outlier checks |
 | `valencity.validation` | `DataProfiler` | Statistical profiling |
-| `valencity.validation` | `DriftDetector` | KS, chi2, JS, PSI drift detection |
+| `valencity.validation` | `DriftDetector` | KS, chi-squared, Jensen-Shannon, PSI drift detection |
 | `valencity.validation` | `expect()` | Fluent expectations API |
 | `valencity.leakage` | `SafeCrossValidator` | Leakage-safe cross-validation |
 | `valencity.leakage` | `SafeSplitter` | Time-series & group-aware splits |

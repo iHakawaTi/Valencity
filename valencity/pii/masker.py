@@ -181,7 +181,7 @@ class PIIMasker:
         Returns:
             New Series with PII masked.
         """
-        if series.dtype != object:
+        if series.dtype != object and not pd.api.types.is_string_dtype(series):
             return series
         
         return series.apply(
@@ -209,7 +209,7 @@ class PIIMasker:
             df = df.copy()
         
         if columns is None:
-            columns = df.select_dtypes(include=[object]).columns.tolist()
+            columns = df.select_dtypes(include=["object", "string"]).columns.tolist()
         
         masked_count = 0
         for col in columns:

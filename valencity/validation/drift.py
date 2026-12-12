@@ -110,6 +110,9 @@ class DriftDetector:
     # PSI thresholds (industry standard)
     PSI_LOW = 0.1
     PSI_MEDIUM = 0.2
+    JS_LOW = 0.05
+    JS_MEDIUM = 0.1
+    JS_HIGH = 0.2
     
     # P-value thresholds for statistical tests
     P_VALUE_THRESHOLD = 0.05
@@ -251,6 +254,17 @@ class DriftDetector:
             else:
                 return DriftStatus.HIGH_DRIFT
         
+        if method == DriftMethod.JENSEN_SHANNON:
+            # JS divergence (natural log) ranges from 0 to ln(2) ~= 0.693
+            if statistic < self.JS_LOW:
+                return DriftStatus.NO_DRIFT
+            elif statistic < self.JS_MEDIUM:
+                return DriftStatus.LOW_DRIFT
+            elif statistic < self.JS_HIGH:
+                return DriftStatus.MEDIUM_DRIFT
+            else:
+                return DriftStatus.HIGH_DRIFT
+
         # For statistical tests, use p-value
         if p_value is not None:
             if p_value > self.threshold:
@@ -332,9 +346,12 @@ class DriftDetector:
             bins = ref_stats.get("bin_edges")
             if bins is None:
                 _, bins = np.histogram(np.concatenate([reference, current]), bins=self.n_bins)
+            # Open the outer edges so values outside the reference range still count
+            bins = np.asarray(bins, dtype=float).copy()
+            bins[0], bins[-1] = -np.inf, np.inf
             
-            ref_hist, _ = np.histogram(reference, bins=bins, density=True)
-            cur_hist, _ = np.histogram(current, bins=bins, density=True)
+            ref_hist, _ = np.histogram(reference, bins=bins)
+            cur_hist, _ = np.histogram(current, bins=bins)
             
             # Normalize
             ref_hist = ref_hist / ref_hist.sum() if ref_hist.sum() > 0 else ref_hist

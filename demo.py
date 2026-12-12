@@ -346,7 +346,8 @@ def demo_extras(df: pd.DataFrame) -> None:
     from valencity.reports import HTMLGenerator
 
     pii_report = PIIDetector().scan_dataframe(df)
-    out_path = Path("demo_pii_report.html")
+    out_path = Path("examples") / "demo_pii_report.html"
+    out_path.parent.mkdir(exist_ok=True)
     HTMLGenerator().render_pii_report(pii_report, output_path=out_path)
     ok(f"PII HTML report saved -> {out_path.resolve()}")
 
