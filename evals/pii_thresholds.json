@@ -1,0 +1,14 @@
+{
+  "_note": "Floors for python -m valencity.evals.pii. CI fails when a score drops below one. Raise them as the detector improves.",
+  "min_recall": {
+    "email": 0.98, "phone": 0.98, "ssn": 0.98, "credit_card": 0.98,
+    "iban": 0.98, "ip_address": 0.98, "api_key": 0.98
+  },
+  "min_precision": {
+    "email": 0.98, "ssn": 0.98, "credit_card": 0.98, "iban": 0.98,
+    "api_key": 0.98, "phone": 0.70, "ip_address": 0.70
+  },
+  "min_f1": {
+    "all": 0.93
+  }
+}

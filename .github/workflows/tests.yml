@@ -2,7 +2,6 @@ name: tests
 
 on:
   push:
-    branches: [main, add-tests-ci]
   pull_request:
 
 permissions:
@@ -26,3 +25,26 @@ jobs:
           pip install -e ".[dev]"
       - name: Run tests
         run: pytest
+
+  pii-evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Score the PII detector and enforce the floors
+        run: >
+          python -m valencity.evals.pii --compare
+          --thresholds evals/pii_thresholds.json
+          --summary "$GITHUB_STEP_SUMMARY"
+          --json pii-scores.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pii-scores
+          path: pii-scores.json
