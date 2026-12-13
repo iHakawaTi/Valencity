@@ -65,6 +65,7 @@ class PIIPatterns:
             4[0-9]{12}(?:[0-9]{3})?|           # Visa
             5[1-5][0-9]{14}|                    # Mastercard
             3[47][0-9]{13}|                     # American Express
+            3[47][0-9]{2}[-\s][0-9]{6}[-\s][0-9]{5}|  # Amex as printed (4-6-5)
             6(?:011|5[0-9]{2})[0-9]{12}|       # Discover
             (?:\d{4}[-\s]?){3}\d{4}            # Any 16-digit with separators
         )\b
@@ -91,10 +92,11 @@ class PIIPatterns:
         re.VERBOSE | re.IGNORECASE
     )
 
-    # IBAN: General format (Country Code + Check Digits + BBAN)
-    # Simplified validation: 2 letters, 2 digits, then 10-30 alphanumeric
+    # IBAN: Country Code + Check Digits + BBAN, written solid or in the
+    # printed form with a space every 4 characters. The detector confirms
+    # each match with the country length and the mod-97 check digits.
     IBAN: Pattern = re.compile(
-        r'\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b',
+        r'\b[A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,4})?)\b',
         re.IGNORECASE
     )
 
@@ -130,7 +132,7 @@ class PIIPatterns:
 
     # Medical:
     # ICD-10 Codes: Letter + 2 digits + dot + 0-3 alphanumeric
-    # NPI (US): 10 digit number starting with 1 or 2 (Luhn algorithm not checked here)
+    # NPI (US): 10 digit number starting with 1 or 2 (the detector runs its Luhn check)
     MEDICAL_CODE: Pattern = re.compile(
         r'\b[A-TV-Z][0-9][0-9AB](?:\.[0-9A-K]{1,4})?\b',
         re.IGNORECASE

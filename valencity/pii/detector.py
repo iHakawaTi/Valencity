@@ -1,14 +1,82 @@
 """PII Detection logic for DataFrames and text."""
 
+import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Union
 
 import pandas as pd
 
 from valencity.pii.patterns import PIIPatterns, PIIType
+from valencity.pii.validators import is_valid
 from valencity.utils.logging import get_logger
 
 logger = get_logger(__name__)
+
+# When two matches overlap, the longer one wins. On a tie, the type that
+# comes first here wins, because its pattern is the more specific one.
+_PRIORITY: List[PIIType] = [
+    PIIType.API_KEY,
+    PIIType.EMAIL,
+    PIIType.IBAN,
+    PIIType.CREDIT_CARD,
+    PIIType.SSN,
+    PIIType.MEDICAL_LICENSE,
+    PIIType.IP_ADDRESS,
+    PIIType.PASSPORT,
+    PIIType.PHONE,
+    PIIType.DATE_OF_BIRTH,
+    PIIType.NAME,
+    PIIType.ADDRESS,
+    PIIType.MEDICAL_CODE,
+]
+_RANK = {t: i for i, t in enumerate(_PRIORITY)}
+
+# Number-like types. A match of one of these that is glued to more digit
+# groups ("4111 1111 1111" inside "4111 1111 1111 1112") or to an identifier
+# ("2026-694923" inside "INV-2026-694923") is part of something longer, so it
+# is not reported on its own.
+_NUMERIC_TYPES = {
+    PIIType.PHONE,
+    PIIType.SSN,
+    PIIType.CREDIT_CARD,
+    PIIType.PASSPORT,
+    PIIType.MEDICAL_LICENSE,
+}
+_DIGIT_AFTER = re.compile(r"[-\s.]?\d")
+_DIGIT_BEFORE = re.compile(r"\d[-\s.]?$")
+_JOINERS = "-_/"
+
+
+def _glued_to_digits(text: str, start: int, end: int) -> bool:
+    if _DIGIT_AFTER.match(text, end) or _DIGIT_BEFORE.search(text[max(0, start - 2):start]):
+        return True
+    if start >= 1:
+        before = text[start - 1]
+        if before.isalnum() or (before in _JOINERS and start >= 2 and text[start - 2].isalnum()):
+            return True
+    if end < len(text):
+        after = text[end]
+        if after.isalnum() or (after in _JOINERS and end + 1 < len(text) and text[end + 1].isalnum()):
+            return True
+    return False
+
+
+def _rank(pii_type: Union[PIIType, str]) -> int:
+    # Custom plugin patterns rank above built-ins: the user asked for them.
+    return _RANK.get(pii_type, -1) if isinstance(pii_type, PIIType) else -1
+
+
+def resolve_overlaps(matches: List["PIIMatch"]) -> List["PIIMatch"]:
+    """Keep one match per stretch of text: the longest, then the most specific."""
+    ordered = sorted(
+        matches,
+        key=lambda m: (-(m.end - m.start), _rank(m.pii_type), m.start),
+    )
+    kept: List[PIIMatch] = []
+    for m in ordered:
+        if all(m.end <= k.start or m.start >= k.end for k in kept):
+            kept.append(m)
+    return sorted(kept, key=lambda m: m.start)
 
 
 @dataclass
@@ -106,7 +174,9 @@ class PIIDetector:
         self,
         pii_types: Optional[List[Union[PIIType, str]]] = None,
         use_nlp: bool = False,
-        sample_size: int = 5
+        sample_size: int = 5,
+        validate: bool = True,
+        resolve_overlaps: bool = True,
     ):
         """
         Initialize the PII detector.
@@ -116,6 +186,11 @@ class PIIDetector:
                        Defaults to all regex-detectable types.
             use_nlp: Whether to use NLP for name/address detection (requires spacy).
             sample_size: Number of sample matches to include in reports.
+            validate: Drop matches that fail their checksum or format rules
+                (Luhn for cards and NPIs, mod-97 for IBANs, SSN rules, phone
+                digit counts). See ``valencity.pii.validators``.
+            resolve_overlaps: When matches of different types cover the same
+                characters, keep only the longest, most specific one.
         """
         if pii_types:
              self.pii_types = pii_types
@@ -125,6 +200,8 @@ class PIIDetector:
              
         self.use_nlp = use_nlp
         self.sample_size = sample_size
+        self.validate = validate
+        self.resolve_overlaps = resolve_overlaps
         self._nlp = None
         
         if use_nlp:
@@ -175,6 +252,13 @@ class PIIDetector:
                 # This works for both Enum and registered string patterns
                 pattern = PIIPatterns.get_pattern(pii_type)
                 for match in pattern.finditer(text):
+                    if self.validate:
+                        if not is_valid(pii_type, match.group()):
+                            continue
+                        if pii_type in _NUMERIC_TYPES and _glued_to_digits(
+                            text, match.start(), match.end()
+                        ):
+                            continue
                     matches.append(PIIMatch(
                         pii_type=pii_type,
                         value=match.group(),
@@ -197,7 +281,10 @@ class PIIDetector:
                  
              if check_nlp:
                 matches.extend(self._scan_text_nlp(text))
-        
+
+        if self.resolve_overlaps and len(matches) > 1:
+            matches = resolve_overlaps(matches)
+
         return matches
     
     def _scan_text_nlp(self, text: str) -> List[PIIMatch]:
