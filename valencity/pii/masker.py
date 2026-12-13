@@ -1,10 +1,14 @@
 """PII Masking/Anonymization strategies."""
 
 import hashlib
+import hmac
+import os
 import random
+import secrets
+import threading
 from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Union
 
 import pandas as pd
 
@@ -14,12 +18,53 @@ from valencity.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
+HASH_KEY_ENV = "VALENCITY_HASH_KEY"
+
+_process_key: Optional[bytes] = None
+_process_key_lock = threading.Lock()
+
+
+def _resolve_hash_key(key: Union[str, bytes, None]) -> bytes:
+    """Pick the HMAC key: the one passed in, then $VALENCITY_HASH_KEY, then a
+    random key that lives only as long as this Python process."""
+    global _process_key
+    if key is None:
+        key = os.environ.get(HASH_KEY_ENV) or None
+    if key is not None:
+        key_bytes = key.encode() if isinstance(key, str) else bytes(key)
+        if len(key_bytes) < 16:
+            logger.warning(
+                "The hash key is shorter than 16 bytes, which makes the hashes "
+                "easier to brute-force. Use a long random secret."
+            )
+        return key_bytes
+    with _process_key_lock:
+        if _process_key is None:
+            _process_key = secrets.token_bytes(32)
+            logger.warning(
+                "No hash key set, so a random one is used for this run. Hashes "
+                "will not match across runs. Set %s (or MaskingConfig.hash_key) "
+                "to a long secret to keep them stable.",
+                HASH_KEY_ENV,
+            )
+        return _process_key
+
+
+def keyed_hash(value: str, key: Union[str, bytes, None] = None, length: int = 8) -> str:
+    """HMAC-SHA256 of ``value``, cut to ``length`` hex characters.
+
+    Unlike a plain SHA-256, nobody can rebuild the original value by hashing
+    guesses (every phone number, every SSN) without the key.
+    """
+    digest = hmac.new(_resolve_hash_key(key), value.encode(), hashlib.sha256)
+    return digest.hexdigest()[:length]
+
 
 class MaskingStrategy(Enum):
     """Available masking strategies for PII."""
     
     REDACT = "redact"           # Replace with [REDACTED]
-    HASH = "hash"               # Replace with SHA256 hash (truncated)
+    HASH = "hash"               # Replace with keyed HMAC-SHA256 (truncated)
     PARTIAL = "partial"         # Keep first/last chars, mask middle
     FAKE = "fake"               # Replace with realistic fake data
     CUSTOM = "custom"           # User-provided masking function
@@ -32,6 +77,9 @@ class MaskingConfig:
     strategy: MaskingStrategy = MaskingStrategy.REDACT
     redact_string: str = "[REDACTED]"
     hash_length: int = 8
+    # Secret for the HASH strategy (HMAC-SHA256). Falls back to the
+    # VALENCITY_HASH_KEY environment variable, then to a per-process key.
+    hash_key: Optional[Union[str, bytes]] = None
     partial_keep: int = 2        # Chars to keep at start/end
     custom_func: Optional[Callable[[str, PIIType], str]] = None
 
@@ -42,7 +90,7 @@ class PIIMasker:
     
     Supports multiple masking strategies:
     - REDACT: Replace PII with [REDACTED]
-    - HASH: Replace with a consistent hash (useful for joining)
+    - HASH: Replace with a keyed HMAC-SHA256 (consistent, useful for joining)
     - PARTIAL: Keep some characters visible (e.g., j***@e***.com)
     - FAKE: Replace with realistic fake data
     - CUSTOM: Use a custom masking function
@@ -117,8 +165,8 @@ class PIIMasker:
             return self.config.redact_string
         
         elif strategy == MaskingStrategy.HASH:
-            hash_val = hashlib.sha256(value.encode()).hexdigest()
-            return f"[{hash_val[:self.config.hash_length].upper()}]"
+            hash_val = keyed_hash(value, self.config.hash_key, self.config.hash_length)
+            return f"[{hash_val.upper()}]"
         
         elif strategy == MaskingStrategy.PARTIAL:
             if len(value) <= self.config.partial_keep * 2 + 3:
