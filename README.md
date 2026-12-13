@@ -42,7 +42,7 @@ pip install valencity
 
 | Capability | Valencity 🛡️ | Great Expectations | Pandera | Custom Scripts |
 |---|:---:|:---:|:---:|:---:|
-| **PII Detection (50+ patterns)** | ✅ | ❌ | ❌ | ⚠️ Manual |
+| **PII Detection (with checksums)** | ✅ | ❌ | ❌ | ⚠️ Manual |
 | **Masking & Anonymization** | ✅ | ❌ | ❌ | ❌ |
 | **K-Anonymity & Differential Privacy** | ✅ | ❌ | ❌ | ❌ |
 | **ML Leakage Prevention** | ✅ Full Suite | ❌ | ❌ | ❌ |
@@ -58,11 +58,21 @@ pip install valencity
 ## ✨ Features
 
 ### 🕵️ PII Detection & Anonymization
-- Detect **50+ PII types** — emails, phones, IBANs, passports, API keys, SSNs, IPs, and more
-- **Smart Masking**: redact, hash (SHA-256), partial mask, or replace with realistic fake data
+- Detect **13 built-in PII types** — emails, phones, IBANs, passports, API keys, SSNs, IPs, and more
+- **Checksum validation**: Luhn for card numbers and NPIs, mod-97 for IBANs, SSN rules — look-alike order IDs and invoice numbers are skipped
+- **Smart Masking**: redact, keyed hash (HMAC-SHA256), partial mask, or replace with realistic fake data
 - **NLP support** for names and addresses via spaCy (optional)
 - **Async detector** for non-blocking scans in production services
 - **Plugin-friendly**: register your own custom PII patterns
+
+### 🤖 LLM Guardrails
+- **Redact before the model sees it**: prompts, chat history and RAG documents get placeholders like `[EMAIL_1]`
+- **Restore after**: the answer gets the real values back, so users never see placeholders
+- **Leak check**: PII in a model's answer that was not in the prompt is redacted, blocked or reported
+- **Drop-in**: `@guard` for any function, `protect_client()` for OpenAI, Groq or Anthropic clients — no SDK dependency
+
+### 📏 Measured, not guessed
+- A labelled PII benchmark with look-alikes, and per-type precision / recall / F1 that **gate CI**
 
 ### ✅ Data Validation & Quality
 - **Data Profiling**: automatic statistical summary of any DataFrame
@@ -227,6 +237,68 @@ gen.render_pii_report(pii_report, output_path=Path("pii_report.html"))
 print("📊 Report saved → pii_report.html")
 ```
 
+### 8 · Keep PII Out of LLM Calls
+
+```python
+from valencity.llm import LLMRedactor
+
+r = LLMRedactor()                                  # one per conversation
+safe = r.redact("Email jane@acme.com about the refund")
+# 'Email [EMAIL_1] about the refund'  <- this is all the model sees
+
+answer = my_llm(safe)                              # "I emailed [EMAIL_1] ..."
+print(r.finish(answer))                            # leak check, then real values back
+```
+
+Chat history and RAG documents use the same placeholders:
+
+```python
+safe_messages = r.redact_messages(messages)        # OpenAI / Groq / Anthropic shape
+safe_chunks = r.redact_documents(retrieved_docs)   # str, dict or LangChain Document
+```
+
+Wrap a whole client once and keep the rest of your code as it is:
+
+```python
+from groq import Groq                              # or OpenAI(), Anthropic()
+from valencity.llm import protect_client
+
+client = protect_client(Groq(), on_leak="redact")  # "block" raises, "allow" only logs
+resp = client.chat.completions.create(model="llama-3.1-8b-instant", messages=messages)
+```
+
+Or guard a single function:
+
+```python
+from valencity.llm import guard
+
+@guard
+def ask(prompt: str) -> str:
+    ...
+```
+
+### 9 · Stable, Safe Hashes
+
+The `hash` strategy uses HMAC-SHA256 with a secret, so nobody can reverse a
+hash by hashing every possible phone number. Set the secret once:
+
+```bash
+export VALENCITY_HASH_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+```
+
+Without it, Valencity uses a random key for that run and warns you, so
+hashes only line up within one run.
+
+### 10 · Measure the Detector
+
+```bash
+python -m valencity.evals.pii --compare
+```
+
+prints per-type precision, recall and F1 on a seeded, synthetic benchmark
+that mixes real-looking PII with look-alikes. CI runs it on every push and
+fails if a score drops below the floors in `evals/pii_thresholds.json`.
+
 ---
 
 ## 🖥️ Full API
@@ -240,9 +312,13 @@ valencity.show_api()
 |---|---|---|
 | `valencity.pii` | `PIIDetector` | Scan DataFrames & text for PII |
 | `valencity.pii` | `PIIMasker` | Mask / anonymize PII |
-| `valencity.pii` | `PIIType` | Enum of 50+ supported PII types |
+| `valencity.pii` | `PIIType` | Enum of the 13 built-in PII types |
 | `valencity.pii` | `PIIPatterns` | Pattern registry (plugin-friendly) |
 | `valencity.pii` | `AsyncPIIDetector` | Async, non-blocking PII scanning |
+| `valencity.pii.validators` | `luhn_valid`, `iban_valid`, `register_validator` | Checksum checks for matches |
+| `valencity.llm` | `LLMRedactor` | Redact / restore prompts, chats and RAG docs |
+| `valencity.llm` | `guard`, `protect_client` | Guard any LLM call or SDK client |
+| `valencity.evals.pii` | `evaluate`, `generate_benchmark` | Precision / recall of the PII detector |
 | `valencity.validation` | `DataSchema` | Schema validation & contracts |
 | `valencity.validation` | `DataQualityChecker` | Null / duplicate / outlier checks |
 | `valencity.validation` | `DataProfiler` | Statistical profiling |
@@ -284,7 +360,9 @@ valencity validate quality dataset.csv
 
 ## 🗺️ Roadmap
 
-- [x] **PII Detection** — 50+ patterns, masking, async support
+- [x] **PII Detection** — patterns, checksum validation, masking, async support
+- [x] **LLM Guardrails** — redact / restore for prompts, chats and RAG, leak checks
+- [x] **PII evals in CI**
 - [x] **Data Validation** — schema, quality, drift, profiling
 - [x] **Leakage Prevention** — CV, splitters, detectors
 - [x] **Privacy Engineering** — differential privacy, compliance
